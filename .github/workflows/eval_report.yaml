@@ -1,0 +1,69 @@
+# Copy this file to the forecast-bot repository as .github/workflows/eval_report.yaml
+# (GitHub web: Add file > Create new file > name it .github/workflows/eval_report.yaml > paste > Commit).
+# It runs evaluation scripts written by the AI (eval_report.py, backtest.py) on RESOLVED questions only and
+# uploads the results as an artifact that Claude sessions download with:
+#   gh run download <run-id> -n eval-report -R <owner>/forecast-bot -D /tmp/eval
+# Until the AI has written the script, runs end with a notice (no failure emails).
+name: Eval report
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "eval_report.py or backtest.py"
+        required: false
+        default: "eval_report.py"
+      args:
+        description: "Extra arguments (letters, digits, space . _ = : / , -)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 4 * * 1"   # Mondays 04:17 UTC
+permissions:
+  contents: read
+concurrency:
+  group: eval-report
+  cancel-in-progress: false
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SCRIPT: ${{ github.event.inputs.script || 'eval_report.py' }}
+      ARGS: ${{ github.event.inputs.args || '' }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate inputs and check the script exists
+        id: check
+        run: |
+          case "$SCRIPT" in eval_report.py|backtest.py) ;; *) echo "::error::script must be eval_report.py or backtest.py"; exit 1;; esac
+          case "$ARGS" in *$'\n'*|*$'\r'*) echo "::error::args must be one line"; exit 1;; esac
+          if [ -n "$ARGS" ] && ! printf '%s\n' "$ARGS" | grep -Eq '^[A-Za-z0-9 ._=:/,-]+$'; then echo "::error::invalid characters in args"; exit 1; fi
+          if [ -f "$SCRIPT" ]; then echo "present=true" >> "$GITHUB_OUTPUT";
+          else echo "::notice::$SCRIPT not written yet - nothing to do"; echo "present=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-python@v6
+        if: steps.check.outputs.present == 'true'
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        if: steps.check.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          if [ -f uv.lock ]; then pip install uv && (uv sync --frozen || uv sync) && echo "RUN=uv run" >> "$GITHUB_ENV"
+          elif [ -f poetry.lock ]; then pip install poetry && poetry install --no-interaction && echo "RUN=poetry run" >> "$GITHUB_ENV"
+          elif [ -f requirements.txt ]; then pip install -r requirements.txt && echo "RUN=" >> "$GITHUB_ENV"
+          else echo "::error::no uv.lock, poetry.lock or requirements.txt found"; exit 1; fi
+      - name: Run evaluation (resolved questions only)
+        if: steps.check.outputs.present == 'true'
+        env:
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          ${RUN} python "$SCRIPT" --out eval-report $ARGS
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.present == 'true'
+        with:
+          name: eval-report
+          path: eval-report*
+          retention-days: 30
