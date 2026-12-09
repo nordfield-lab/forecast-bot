@@ -13,6 +13,7 @@ from bot_helpers import (
     print_startup_banner,
     silence_noisy_dependencies,
 )
+from bot_status import emit_bot_status
 
 silence_noisy_dependencies()
 
@@ -703,8 +704,17 @@ if __name__ == "__main__":
     args = parser.parse_args()
     run_mode: Literal["tournament", "metaculus_cup", "test_questions"] = args.mode
 
-    check_environment(strict=True)
     publish_to_metaculus = True
+    try:
+        check_environment(strict=True)
+    except SystemExit:
+        emit_bot_status(
+            run_mode,
+            [],
+            error="setup: METACULUS_TOKEN or LLM key missing",
+            published=publish_to_metaculus,
+        )
+        raise
     print_startup_banner(run_mode, will_publish=publish_to_metaculus)
 
     # Configure the bot. The `llms=` block below is commented out to use
@@ -778,6 +788,12 @@ if __name__ == "__main__":
             )
         )
 
+    emit_bot_status(
+        run_mode,
+        forecast_reports,
+        llms=template_bot.make_llm_dict(),
+        published=publish_to_metaculus,
+    )
     template_bot.log_report_summary(forecast_reports)
     print_run_summary_banner(
         forecast_reports,
