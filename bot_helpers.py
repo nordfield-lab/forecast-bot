@@ -150,10 +150,10 @@ def print_run_summary_banner(
     print()
 
 
-def openrouter_limit_remaining() -> float | None:
+def openrouter_key_status() -> dict[str, float | None] | None:
     """
-    Remaining credit on the OpenRouter key (GET /api/v1/key), or None when there is
-    no key or the call fails. Never logs the key itself.
+    Usage and remaining credit of the OpenRouter key (GET /api/v1/key), or None when
+    there is no key or the call fails. Never logs the key itself.
     """
     if not _is_real_env("OPENROUTER_API_KEY"):
         return None
@@ -166,17 +166,49 @@ def openrouter_limit_remaining() -> float | None:
             timeout=20,
         )
         response.raise_for_status()
-        value = (response.json().get("data") or {}).get("limit_remaining")
-        return float(value) if value is not None else None
+        data = response.json().get("data") or {}
+        return {k: (float(data[k]) if data.get(k) is not None else None) for k in ("usage", "limit", "limit_remaining")}
     except Exception:  # noqa: BLE001 - status reporting must never break a run
         return None
+
+
+# Models used when an OpenRouter key is present. Override any of them without a code
+# change through repository variables (env): BOT_MODEL_DEFAULT, BOT_MODEL_RESEARCHER,
+# BOT_MODEL_SUMMARIZER, BOT_MODEL_PARSER. "researcher" may also be a non-LLM researcher
+# name understood by main.py (e.g. "asknews/news-summaries", "no_research").
+DEFAULT_OPENROUTER_MODELS = {
+    "default": "openrouter/openai/gpt-6.2-sol",
+    "researcher": "openrouter/openai/gpt-6.1-terra:online",
+    "summarizer": "openrouter/openai/gpt-6-luna",
+    "parser": "openrouter/openai/gpt-6-luna",
+}
+_NON_LLM_RESEARCHERS = ("asknews/", "smart-searcher/", "keenable", "no_research", "None")
+
+
+def configured_llms() -> dict[str, Any] | None:
+    """
+    The bot's llms= mapping, or None to keep the library defaults (no OpenRouter key).
+    """
+    if not _is_real_env("OPENROUTER_API_KEY"):
+        return None
+    from forecasting_tools import GeneralLlm
+
+    llms: dict[str, Any] = {}
+    for purpose, default_model in DEFAULT_OPENROUTER_MODELS.items():
+        model = (os.getenv(f"BOT_MODEL_{purpose.upper()}") or default_model).strip()
+        if purpose == "researcher" and model.startswith(_NON_LLM_RESEARCHERS):
+            llms[purpose] = model
+        else:
+            llms[purpose] = GeneralLlm(model=model, temperature=0.3, timeout=180, allowed_tries=3)
+    return llms
 
 
 def build_bot_status(
     run_mode: str,
     reports: Sequence[Any],
     llm_config: dict[str, Any] | None = None,
-    limit_remaining: float | None = None,
+    key_before: dict[str, float | None] | None = None,
+    key_after: dict[str, float | None] | None = None,
 ) -> dict[str, Any]:
     """
     One JSON-serialisable status record per run. Counts successes and errors,
@@ -199,8 +231,15 @@ def build_bot_status(
         "cost_usd_total": round(sum(known_costs), 4) if known_costs else None,
         "cost_usd_per_question": round(sum(known_costs) / len(known_costs), 4) if known_costs else None,
         "models": {k: _model_name(v) for k, v in (llm_config or {}).items()},
-        "openrouter_limit_remaining": limit_remaining,
+        "openrouter_usage_usd_this_run": _usage_delta(key_before, key_after),
+        "openrouter_limit_remaining": (key_after or {}).get("limit_remaining"),
     }
+
+
+def _usage_delta(before: dict | None, after: dict | None) -> float | None:
+    if not before or not after or before.get("usage") is None or after.get("usage") is None:
+        return None
+    return round(after["usage"] - before["usage"], 4)
 
 
 def _model_name(llm: Any) -> str | None:

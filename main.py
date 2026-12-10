@@ -9,7 +9,8 @@ import dotenv
 # Runtime helpers (env validation, banners, dependency-warning suppression).
 from bot_helpers import (
     build_bot_status,
-    openrouter_limit_remaining,
+    configured_llms,
+    openrouter_key_status,
     print_bot_status,
     check_environment,
     print_run_summary_banner,
@@ -713,6 +714,7 @@ if __name__ == "__main__":
     # Configure the bot. The `llms=` block below is commented out to use
     # whichever default models forecasting-tools picks based on your env vars;
     # uncomment and edit to pin specific models.
+    key_status_at_start = openrouter_key_status()
     template_bot = FallTemplateBot2026(
         research_reports_per_question=1,
         predictions_per_research_report=5,
@@ -721,6 +723,7 @@ if __name__ == "__main__":
         folder_to_save_reports_to=None,
         skip_previously_forecasted_questions=True,
         extra_metadata_in_explanation=True,
+        llms=configured_llms(),  # pinned models (bot_helpers.DEFAULT_OPENROUTER_MODELS, env overrides)
         # llms={
         #     "default": GeneralLlm(
         #         model="openrouter/openai/gpt-4o",
@@ -787,7 +790,8 @@ if __name__ == "__main__":
             run_mode,
             forecast_reports,
             llm_config=getattr(template_bot, "_llms", None),
-            limit_remaining=openrouter_limit_remaining(),
+            key_before=key_status_at_start,
+            key_after=openrouter_key_status(),
         )
     )
     template_bot.log_report_summary(forecast_reports)
