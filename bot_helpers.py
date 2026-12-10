@@ -148,3 +148,68 @@ def print_run_summary_banner(
 
     print(banner)
     print()
+
+
+def openrouter_limit_remaining() -> float | None:
+    """
+    Remaining credit on the OpenRouter key (GET /api/v1/key), or None when there is
+    no key or the call fails. Never logs the key itself.
+    """
+    if not _is_real_env("OPENROUTER_API_KEY"):
+        return None
+    try:
+        import requests
+
+        response = requests.get(
+            "https://openrouter.ai/api/v1/key",
+            headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY'].strip()}"},
+            timeout=20,
+        )
+        response.raise_for_status()
+        value = (response.json().get("data") or {}).get("limit_remaining")
+        return float(value) if value is not None else None
+    except Exception:  # noqa: BLE001 - status reporting must never break a run
+        return None
+
+
+def build_bot_status(
+    run_mode: str,
+    reports: Sequence[Any],
+    llm_config: dict[str, Any] | None = None,
+    limit_remaining: float | None = None,
+) -> dict[str, Any]:
+    """
+    One JSON-serialisable status record per run. Counts successes and errors,
+    sums the library's per-question cost estimates and lists error types. Model
+    names only -- no keys, no question content.
+    """
+    errors = [r for r in reports if isinstance(r, BaseException)]
+    ok = [r for r in reports if not isinstance(r, BaseException)]
+    costs = [getattr(r, "price_estimate", None) for r in ok]
+    known_costs = [c for c in costs if isinstance(c, (int, float))]
+    error_types: dict[str, int] = {}
+    for e in errors:
+        error_types[type(e).__name__] = error_types.get(type(e).__name__, 0) + 1
+    return {
+        "mode": run_mode,
+        "questions_attempted": len(reports),
+        "forecast_ok": len(ok),
+        "errors": len(errors),
+        "error_types": error_types,
+        "cost_usd_total": round(sum(known_costs), 4) if known_costs else None,
+        "cost_usd_per_question": round(sum(known_costs) / len(known_costs), 4) if known_costs else None,
+        "models": {k: _model_name(v) for k, v in (llm_config or {}).items()},
+        "openrouter_limit_remaining": limit_remaining,
+    }
+
+
+def _model_name(llm: Any) -> str | None:
+    if llm is None:
+        return None
+    return str(getattr(llm, "model", llm))
+
+
+def print_bot_status(status: dict[str, Any]) -> None:
+    import json
+
+    print("BOT_STATUS " + json.dumps(status, sort_keys=True), flush=True)

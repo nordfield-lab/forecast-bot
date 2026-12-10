@@ -8,6 +8,9 @@ import dotenv
 
 # Runtime helpers (env validation, banners, dependency-warning suppression).
 from bot_helpers import (
+    build_bot_status,
+    openrouter_limit_remaining,
+    print_bot_status,
     check_environment,
     print_run_summary_banner,
     print_startup_banner,
@@ -778,6 +781,15 @@ if __name__ == "__main__":
             )
         )
 
+    # One machine-readable status line per run (read by the ops sessions via the run log).
+    print_bot_status(
+        build_bot_status(
+            run_mode,
+            forecast_reports,
+            llm_config=getattr(template_bot, "_llms", None),
+            limit_remaining=openrouter_limit_remaining(),
+        )
+    )
     template_bot.log_report_summary(forecast_reports)
     print_run_summary_banner(
         forecast_reports,
