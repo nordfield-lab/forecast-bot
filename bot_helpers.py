@@ -252,3 +252,41 @@ def print_bot_status(status: dict[str, Any]) -> None:
     import json
 
     print("BOT_STATUS " + json.dumps(status, sort_keys=True), flush=True)
+
+
+# Default cap on how many bot-testing-area questions one test run forecasts.
+# The testing area can hold dozens of questions and test mode re-forecasts all of
+# them every run; with a small test key (or the season's credits) that is waste.
+DEFAULT_TEST_MAX_QUESTIONS = 6
+
+
+def max_test_questions() -> int | None:
+    """Cap from env BOT_TEST_MAX_QUESTIONS (0 or negative = no cap); default 6."""
+    raw = os.getenv("BOT_TEST_MAX_QUESTIONS", "").strip()
+    if not raw:
+        return DEFAULT_TEST_MAX_QUESTIONS
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_TEST_MAX_QUESTIONS
+    return value if value > 0 else None
+
+
+def select_test_questions(questions: Sequence[Any], max_questions: int | None) -> list[Any]:
+    """
+    Pick at most `max_questions` questions, round-robin across question types
+    (binary, numeric, discrete, multiple choice, ...) so a small test run still
+    exercises every type. Order inside a type is preserved; deterministic.
+    """
+    questions = list(questions)
+    if max_questions is None or len(questions) <= max_questions:
+        return questions
+    by_type: dict[str, list[Any]] = {}
+    for question in questions:
+        by_type.setdefault(type(question).__name__, []).append(question)
+    selected: list[Any] = []
+    while len(selected) < max_questions:
+        for bucket in by_type.values():
+            if bucket and len(selected) < max_questions:
+                selected.append(bucket.pop(0))
+    return selected

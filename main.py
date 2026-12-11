@@ -10,6 +10,8 @@ import dotenv
 from bot_helpers import (
     build_bot_status,
     configured_llms,
+    max_test_questions,
+    select_test_questions,
     openrouter_key_status,
     print_bot_status,
     check_environment,
@@ -778,10 +780,20 @@ if __name__ == "__main__":
         # the recommended target for smoke-testing your bot.
         # https://www.metaculus.com/tournament/bot-testing-area/
         template_bot.skip_previously_forecasted_questions = False
+        # Cap the run (BOT_TEST_MAX_QUESTIONS, default 6) with a type-diverse
+        # sample so smoke tests stay cheap but still cover every question type.
+        all_test_questions = client.get_all_open_questions_from_tournament(
+            "bot-testing-area"
+        )
+        test_questions = select_test_questions(
+            all_test_questions, max_test_questions()
+        )
+        logger.info(
+            f"Test mode: forecasting {len(test_questions)} of "
+            f"{len(all_test_questions)} bot-testing-area questions"
+        )
         forecast_reports = asyncio.run(
-            template_bot.forecast_on_tournament(
-                "bot-testing-area", return_exceptions=True
-            )
+            template_bot.forecast_questions(test_questions, return_exceptions=True)
         )
 
     # One machine-readable status line per run (read by the ops sessions via the run log).
