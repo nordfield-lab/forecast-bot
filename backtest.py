@@ -105,6 +105,29 @@ def select_backtest_questions(
     return picked
 
 
+def pool_diagnostics(questions: Sequence[Any], resolved_after: datetime) -> dict[str, Any]:
+    """Why questions were kept or dropped (printed in the report; no question content)."""
+    from collections import Counter  # noqa: PLC0415
+
+    kinds, reasons, resolutions = Counter(), Counter(), Counter()
+    for q in questions:
+        kind = question_kind(q)
+        kinds[kind] += 1
+        close = getattr(q, "close_time", None)
+        if kind not in SUPPORTED_TYPES:
+            reasons["unsupported_type"] += 1
+        elif not is_scorable(q):
+            reasons["not_scorable"] += 1
+            resolutions[str(getattr(q, "resolution_string", None))[:20]] += 1
+        elif close is None:
+            reasons["no_close_time"] += 1
+        elif (close if close.tzinfo else close.replace(tzinfo=timezone.utc)) <= resolved_after:
+            reasons["closed_before_cutoff"] += 1
+        else:
+            reasons["kept"] += 1
+    return {"kinds": dict(kinds), "reasons": dict(reasons), "unscorable_resolutions": dict(resolutions.most_common(8))}
+
+
 def log_score(p_outcome: float) -> float:
     return math.log(min(max(p_outcome, EPS), 1 - EPS))
 
@@ -303,6 +326,7 @@ def main() -> None:
         "pool_fetched": len(pool),
         "predictions_per_question": args.predictions,
         "estimated_llm_calls": len(sample) * args.predictions,
+        "pool_diagnostics": pool_diagnostics(pool, resolved_after),
     }
     if args.dry_run:
         records = [record_for(q, None) for q in sample]

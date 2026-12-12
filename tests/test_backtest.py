@@ -70,3 +70,10 @@ def test_bot_prompt_date_override():
     assert bot._today_str() == datetime.now().strftime("%Y-%m-%d")
     bot.as_of_date = datetime(2026, 10, 1)
     assert bot._today_str() == "2026-10-01"
+
+
+def test_pool_diagnostics():
+    qs = [binary(1), binary(2, res="annulled"), binary(3, close=datetime(2026, 8, 1, tzinfo=timezone.utc))]
+    d = bt.pool_diagnostics(qs, AFTER)
+    assert d["reasons"] == {"kept": 1, "not_scorable": 1, "closed_before_cutoff": 1}
+    assert d["unscorable_resolutions"] == {"annulled": 1}
