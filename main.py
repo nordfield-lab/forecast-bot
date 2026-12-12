@@ -133,6 +133,13 @@ class FallTemplateBot2026(ForecastBot):
     _concurrency_limiter = asyncio.Semaphore(_max_concurrent_questions)
     _structure_output_validation_samples = 2
 
+    # Date the prompts call "today". None = now (live runs). backtest.py sets it per
+    # resolved question so the model reasons as of that question's close date.
+    as_of_date: datetime | None = None
+
+    def _today_str(self) -> str:
+        return (self.as_of_date or datetime.now()).strftime("%Y-%m-%d")
+
     ##################################### RESEARCH #####################################
 
     async def run_research(self, question: MetaculusQuestion) -> str:
@@ -222,7 +229,7 @@ class FallTemplateBot2026(ForecastBot):
             Your research assistant says:
             {research}
 
-            Today is {datetime.now().strftime("%Y-%m-%d")}.
+            Today is {self._today_str()}.
 
             Before answering you write:
             (a) The time left until the outcome to the question is known.
@@ -292,7 +299,7 @@ class FallTemplateBot2026(ForecastBot):
             Your research assistant says:
             {research}
 
-            Today is {datetime.now().strftime("%Y-%m-%d")}.
+            Today is {self._today_str()}.
 
             Before answering you write:
             (a) The time left until the outcome to the question is known.
@@ -370,7 +377,7 @@ class FallTemplateBot2026(ForecastBot):
             Your research assistant says:
             {research}
 
-            Today is {datetime.now().strftime("%Y-%m-%d")}.
+            Today is {self._today_str()}.
 
             {lower_bound_message}
             {upper_bound_message}
@@ -464,7 +471,7 @@ class FallTemplateBot2026(ForecastBot):
             Your research assistant says:
             {research}
 
-            Today is {datetime.now().strftime("%Y-%m-%d")}.
+            Today is {self._today_str()}.
 
             {lower_bound_message}
             {upper_bound_message}
