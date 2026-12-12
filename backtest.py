@@ -239,6 +239,14 @@ def summarize(records: list[dict], meta: dict[str, Any]) -> str:
             lines.append(f"| {r['type']} | {p} | {cp} | {r['resolution']} | [{r['title'][:70]}]({r['url']}) |")
     else:
         lines.append("No questions matched the filter.")
+        diag = meta.get("pool_diagnostics") or {}
+        if diag.get("reasons", {}).get("not_scorable") and "None" in diag.get("unscorable_resolutions", {}):
+            lines += [
+                "",
+                "The Metaculus API returned no resolution (and no resolution criteria) for these resolved",
+                "questions, for this token too (see api_probe). Do not try to work around it: request the",
+                "official benchmarking data tier (Metaculus Data Needs form) and point --tournament at it.",
+            ]
     return "\n".join(lines) + "\n"
 
 

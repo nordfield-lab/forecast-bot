@@ -77,3 +77,8 @@ def test_pool_diagnostics():
     d = bt.pool_diagnostics(qs, AFTER)
     assert d["reasons"] == {"kept": 1, "not_scorable": 1, "closed_before_cutoff": 1}
     assert d["unscorable_resolutions"] == {"annulled": 1}
+
+
+def test_summary_explains_hidden_resolutions():
+    meta = {"pool_diagnostics": bt.pool_diagnostics([binary(1, res=None)], AFTER)}
+    assert "benchmarking data tier" in bt.summarize([], meta)
