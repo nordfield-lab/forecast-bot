@@ -274,6 +274,29 @@ async def fetch_pool(resolved_after: datetime, tournament: str | None, pool_size
     )
 
 
+def api_probe(post_id: int | None) -> dict[str, Any]:
+    """Which fields the API returns to this token for one resolved post (booleans only)."""
+    if not post_id:
+        return {}
+    import requests  # noqa: PLC0415
+
+    resp = requests.get(
+        f"https://www.metaculus.com/api/posts/{post_id}/",
+        headers={"Authorization": f"Token {os.environ['METACULUS_TOKEN']}"},
+        timeout=60,
+    )
+    q = (resp.json() or {}).get("question") or {} if resp.ok else {}
+    aggs = q.get("aggregations") or {}
+    return {
+        "http": resp.status_code,
+        "post_id": post_id,
+        "status": q.get("status"),
+        "resolution_present": q.get("resolution") is not None,
+        "resolution_criteria_present": bool(q.get("resolution_criteria")),
+        "aggregations_with_latest": sorted(k for k, v in aggs.items() if isinstance(v, dict) and v.get("latest")),
+    }
+
+
 async def forecast_all(questions: list[Any], predictions: int) -> list[dict[str, Any]]:
     from bot_helpers import configured_llms  # noqa: PLC0415
     from main import FallTemplateBot2026  # noqa: PLC0415
@@ -328,6 +351,8 @@ def main() -> None:
         "estimated_llm_calls": len(sample) * args.predictions,
         "pool_diagnostics": pool_diagnostics(pool, resolved_after),
     }
+    if pool and not sample:
+        meta["api_probe"] = api_probe(getattr(pool[0], "id_of_post", None))
     if args.dry_run:
         records = [record_for(q, None) for q in sample]
     else:
