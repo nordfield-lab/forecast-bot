@@ -57,6 +57,11 @@ jobs:
         env:
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BOT_MODEL_DEFAULT: ${{ vars.BOT_MODEL_DEFAULT }}
+          BOT_MODEL_RESEARCHER: ${{ vars.BOT_MODEL_RESEARCHER }}
+          BOT_MODEL_SUMMARIZER: ${{ vars.BOT_MODEL_SUMMARIZER }}
+          BOT_MODEL_PARSER: ${{ vars.BOT_MODEL_PARSER }}
+          BOT_MODEL_FORECASTERS: ${{ vars.BOT_MODEL_FORECASTERS }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086

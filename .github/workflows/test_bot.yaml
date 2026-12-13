@@ -37,6 +37,11 @@ jobs:
           EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BOT_MODEL_DEFAULT: ${{ vars.BOT_MODEL_DEFAULT }}
+          BOT_MODEL_RESEARCHER: ${{ vars.BOT_MODEL_RESEARCHER }}
+          BOT_MODEL_SUMMARIZER: ${{ vars.BOT_MODEL_SUMMARIZER }}
+          BOT_MODEL_PARSER: ${{ vars.BOT_MODEL_PARSER }}
+          BOT_MODEL_FORECASTERS: ${{ vars.BOT_MODEL_FORECASTERS }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ASKNEWS_CLIENT_ID: ${{ secrets.ASKNEWS_CLIENT_ID }}
           ASKNEWS_SECRET: ${{ secrets.ASKNEWS_SECRET }}
