@@ -8,7 +8,9 @@ import dotenv
 
 # Runtime helpers (env validation, banners, dependency-warning suppression).
 from bot_helpers import (
+    ForecasterRotation,
     build_bot_status,
+    forecaster_purposes,
     configured_llms,
     max_test_questions,
     select_test_questions,
@@ -140,6 +142,23 @@ class FallTemplateBot2026(ForecastBot):
     def _today_str(self) -> str:
         return (self.as_of_date or datetime.now()).strftime("%Y-%m-%d")
 
+    async def _invoke_forecaster(self, prompt: str) -> str:
+        """
+        One forecasting call. Uses the "default" model, or -- when BOT_MODEL_FORECASTERS is
+        set -- the next model of the ensemble (round-robin, one model per prediction). With
+        an ensemble the reasoning names its model so published comments stay honest.
+        """
+        rotation = getattr(self, "_forecaster_rotation", None)
+        if rotation is None:
+            rotation = ForecasterRotation(forecaster_purposes(self._llms))
+            self._forecaster_rotation = rotation
+        purpose = rotation.next_purpose()
+        llm = self.get_llm(purpose, "llm")
+        reasoning = await llm.invoke(prompt)
+        if rotation.is_ensemble:
+            reasoning = f"[Ensemble member: {llm.model}]\n{reasoning}"
+        return reasoning
+
     ##################################### RESEARCH #####################################
 
     async def run_research(self, question: MetaculusQuestion) -> str:
@@ -251,7 +270,7 @@ class FallTemplateBot2026(ForecastBot):
         question: BinaryQuestion,
         prompt: str,
     ) -> ReasonedPrediction[float]:
-        reasoning = await self.get_llm("default", "llm").invoke(prompt)
+        reasoning = await self._invoke_forecaster(prompt)
         logger.info(f"Reasoning for URL {question.page_url}: {reasoning}")
         parsing_instructions = clean_indents(
             f"""
@@ -333,7 +352,7 @@ class FallTemplateBot2026(ForecastBot):
             {self._create_resolved_question_parsing_message()}
             """
         )
-        reasoning = await self.get_llm("default", "llm").invoke(prompt)
+        reasoning = await self._invoke_forecaster(prompt)
         logger.info(f"Reasoning for URL {question.page_url}: {reasoning}")
         predicted_option_list: PredictedOptionList = await structure_output(
             text_to_structure=reasoning,
@@ -416,7 +435,7 @@ class FallTemplateBot2026(ForecastBot):
         question: NumericQuestion,
         prompt: str,
     ) -> ReasonedPrediction[NumericDistribution]:
-        reasoning = await self.get_llm("default", "llm").invoke(prompt)
+        reasoning = await self._invoke_forecaster(prompt)
         logger.info(f"Reasoning for URL {question.page_url}: {reasoning}")
         parsing_instructions = clean_indents(
             f"""
@@ -512,7 +531,7 @@ class FallTemplateBot2026(ForecastBot):
         question: DateQuestion,
         prompt: str,
     ) -> ReasonedPrediction[NumericDistribution]:
-        reasoning = await self.get_llm("default", "llm").invoke(prompt)
+        reasoning = await self._invoke_forecaster(prompt)
         logger.info(f"Reasoning for URL {question.page_url}: {reasoning}")
         parsing_instructions = clean_indents(
             f"""

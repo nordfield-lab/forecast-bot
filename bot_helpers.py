@@ -200,7 +200,58 @@ def configured_llms() -> dict[str, Any] | None:
             llms[purpose] = model
         else:
             llms[purpose] = GeneralLlm(model=model, temperature=0.3, timeout=180, allowed_tries=3)
+    for i, model in enumerate(forecaster_models(), start=1):
+        llms[f"{FORECASTER_PREFIX}{i}"] = GeneralLlm(
+            model=model, temperature=0.3, timeout=180, allowed_tries=3
+        )
     return llms
+
+
+# Optional multi-model ensemble. BOT_MODEL_FORECASTERS="model_a,model_b,model_c" adds the
+# llm purposes forecaster_1..N and the bot rotates through them, one model per prediction
+# (with predictions_per_research_report=5 and 3 models: a,b,c,a,b). The library then
+# aggregates all predictions as usual (median / median CDF). Empty or unset = only the
+# "default" model is used (the behaviour before this option existed).
+FORECASTER_PREFIX = "forecaster_"
+MAX_FORECASTERS = 5
+
+
+def forecaster_models() -> list[str]:
+    raw = os.getenv("BOT_MODEL_FORECASTERS") or ""
+    models = [m.strip() for m in raw.split(",") if m.strip()]
+    if len(models) > MAX_FORECASTERS:
+        raise ValueError(
+            f"BOT_MODEL_FORECASTERS lists {len(models)} models; the maximum is {MAX_FORECASTERS}"
+        )
+    return models
+
+
+def forecaster_purposes(llms: dict[str, Any] | None) -> list[str]:
+    """The ensemble's llm purposes in order, or ["default"] when no ensemble is configured."""
+    names = sorted(
+        (k for k in (llms or {}) if k.startswith(FORECASTER_PREFIX)),
+        key=lambda k: int(k.removeprefix(FORECASTER_PREFIX)),
+    )
+    return names or ["default"]
+
+
+class ForecasterRotation:
+    """Round-robin over the ensemble's purposes. Synchronous, so it is safe under asyncio."""
+
+    def __init__(self, purposes: Sequence[str]):
+        if not purposes:
+            raise ValueError("ForecasterRotation needs at least one purpose")
+        self._purposes = list(purposes)
+        self._next = 0
+
+    @property
+    def is_ensemble(self) -> bool:
+        return len(self._purposes) > 1
+
+    def next_purpose(self) -> str:
+        purpose = self._purposes[self._next % len(self._purposes)]
+        self._next += 1
+        return purpose
 
 
 def build_bot_status(
