@@ -39,3 +39,37 @@ def test_group_posts_unpacked_and_summary():
     q = {"id": 13, "type": "binary", "resolution": "no", "my_forecasts": {"latest": {"forecast_values": [0.9, 0.1]}}}
     text = er.summarize([er.record_for(_post(q), q)], "bot", "x")
     assert "mean Brier = 0.0100" in text
+
+
+def _hidden(qid, qtype, scores):
+    # Shape the API returns today: resolution withheld, score_data present.
+    return {"id": qid, "type": qtype, "title": f"q{qid}", "status": "resolved",
+            "my_forecasts": {"latest": {"forecast_values": [0.4, 0.6]}, "score_data": scores}}
+
+
+def test_hidden_resolution_is_not_counted_as_annulled():
+    q = _hidden(20, "binary", {"peer_score": -3.0})
+    rec = er.record_for(_post(q), q)
+    assert rec["resolution_status"] == "hidden" and rec["brier"] is None
+    assert er.rank_score(rec) == ("peer_score", -3.0)
+    a = {"id": 21, "type": "binary", "resolution": "ambiguous", "my_forecasts": {"latest": {"forecast_values": [0.5, 0.5]}}}
+    assert er.record_for(_post(a), a)["resolution_status"] == "annulled"
+
+
+def test_rank_prefers_spot_peer_score():
+    q = _hidden(22, "numeric", {"baseline_score": 10.0, "spot_peer_score": 2.0})
+    assert er.rank_score(er.record_for(_post(q), q)) == ("spot_peer_score", 2.0)
+
+
+def test_summary_scores_from_metaculus_when_resolutions_hidden():
+    qs = [_hidden(30, "binary", {"peer_score": 4.0}), _hidden(31, "binary", {"peer_score": -8.0}),
+          _hidden(32, "numeric", {"peer_score": 1.0}), _hidden(33, "multiple_choice", {})]
+    recs = [er.record_for(_post(q, pid=q["id"]), q) for q in qs]
+    text = er.summarize(recs, "bot", None)
+    assert "resolution hidden by the API: 4" in text and "annulled/ambiguous: 0" in text
+    assert "With Metaculus score data: 3" in text
+    assert "| peer_score | -1.00 (3) |" in text  # all-types mean, then per type
+    assert "-2.00 (2)" in text and "1.00 (1)" in text
+    assert "Sum of peer_score (tournament ranking is a sum): -3.0 over 3 questions" in text
+    worst = text.split("## Worst questions by Metaculus score")[1]
+    assert worst.index("q31") < worst.index("q30")  # most negative first

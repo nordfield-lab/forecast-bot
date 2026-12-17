@@ -26,6 +26,8 @@ from statistics import mean
 from typing import Any
 
 UNSCORED = {"annulled", "ambiguous"}
+# Metaculus score_data keys, best first, used to rank questions when the API hides resolutions.
+RANK_KEYS = ("spot_peer_score", "peer_score", "spot_baseline_score", "baseline_score")
 
 
 # ---------------------------------------------------------------- pure helpers (tested offline)
@@ -82,6 +84,23 @@ def score_data(question_json: dict) -> dict[str, float]:
     return {k: float(v) for k, v in data.items() if isinstance(v, (int, float))}
 
 
+def resolution_status(question_json: dict) -> str:
+    """'resolved', 'annulled' (annulled/ambiguous) or 'hidden' (API withheld the resolution)."""
+    resolution = question_json.get("resolution")
+    if resolution is None:
+        return "hidden"
+    return "annulled" if str(resolution).lower() in UNSCORED else "resolved"
+
+
+def rank_score(rec: dict) -> tuple[str, float] | None:
+    """(key, value) of the best available Metaculus score for ranking misses; higher is better."""
+    for key in RANK_KEYS:
+        value = rec.get(f"metaculus_{key}")
+        if value is not None:
+            return key, value
+    return None
+
+
 def record_for(post_json: dict, question_json: dict) -> dict[str, Any]:
     qtype = question_json.get("type", "unknown")
     resolution = question_json.get("resolution")
@@ -94,6 +113,7 @@ def record_for(post_json: dict, question_json: dict) -> dict[str, Any]:
         "url": f"https://www.metaculus.com/questions/{post_json.get('id')}/",
         "type": qtype,
         "resolution": resolution,
+        "resolution_status": resolution_status(question_json),
         "scored": resolution_str not in UNSCORED and resolution is not None,
         "forecasts_made": len((question_json.get("my_forecasts") or {}).get("history") or []),
         "p_yes": None,
@@ -127,6 +147,10 @@ def questions_in_post(post_json: dict) -> list[dict]:
     return []
 
 
+def _count(records: list[dict], status: str) -> int:
+    return sum(1 for r in records if r.get("resolution_status") == status)
+
+
 def summarize(records: list[dict], username: str | None, tournament: str | None) -> str:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines = [
@@ -136,7 +160,9 @@ def summarize(records: list[dict], username: str | None, tournament: str | None)
         f"- Bot account: {username or 'unknown'}",
         f"- Tournament filter: {tournament or 'none (all resolved questions forecast by this account)'}",
         f"- Resolved questions with a bot forecast: {len(records)}"
-        f" (scored: {sum(1 for r in records if r['scored'])}, annulled/ambiguous: {sum(1 for r in records if not r['scored'])})",
+        f" (resolution visible: {_count(records, 'resolved')}, annulled/ambiguous: {_count(records, 'annulled')},"
+        f" resolution hidden by the API: {_count(records, 'hidden')})",
+        f"- With Metaculus score data: {sum(1 for r in records if rank_score(r))}",
         "",
     ]
     if not records:
@@ -157,10 +183,27 @@ def summarize(records: list[dict], username: str | None, tournament: str | None)
         ]
     metaculus_keys = sorted({k for r in records for k in r if k.startswith("metaculus_")})
     if metaculus_keys:
-        lines += ["", "## Metaculus score data (means over questions that have it)", ""]
+        types = sorted(by_type)
+        lines += ["", "## Metaculus score data (mean, n) by type", "",
+                  "| score | all | " + " | ".join(types) + " |", "|---" * (len(types) + 2) + "|"]
         for key in metaculus_keys:
-            vals = [r[key] for r in records if r.get(key) is not None]
-            lines.append(f"- {key.removeprefix('metaculus_')}: {mean(vals):.3f} (n={len(vals)})")
+            cells = [_mean_cell([r[key] for r in records if r.get(key) is not None])]
+            cells += [_mean_cell([r[key] for r in records if r["type"] == t and r.get(key) is not None])
+                      for t in types]
+            lines.append(f"| {key.removeprefix('metaculus_')} | " + " | ".join(cells) + " |")
+        for key in RANK_KEYS:
+            vals = [r[f"metaculus_{key}"] for r in records if r.get(f"metaculus_{key}") is not None]
+            if vals:
+                lines.append(f"\n- Sum of {key} (tournament ranking is a sum): {sum(vals):.1f} over {len(vals)} questions")
+                break
+    ranked = [(rank_score(r), r) for r in records if rank_score(r)]
+    if ranked:
+        ranked.sort(key=lambda kr: kr[0][1])
+        lines += ["", "## Worst questions by Metaculus score", "", "| score | value | type | question |", "|---|---|---|---|"]
+        lines += [
+            f"| {k} | {v:.2f} | {r['type']} | [{(r['title'] or '')[:70]}]({r['url']}) |"
+            for (k, v), r in ranked[:10]
+        ]
     worst = sorted(binary, key=lambda r: r["brier"], reverse=True)[:10]
     if worst:
         lines += ["", "## Worst binary misses", "", "| Brier | p(yes) | resolution | question |", "|---|---|---|---|"]
@@ -169,6 +212,10 @@ def summarize(records: list[dict], username: str | None, tournament: str | None)
             for r in worst
         ]
     return "\n".join(lines) + "\n"
+
+
+def _mean_cell(vals: list[float]) -> str:
+    return f"{mean(vals):.2f} ({len(vals)})" if vals else "-"
 
 
 # ---------------------------------------------------------------- API access (needs METACULUS_TOKEN)
