@@ -242,3 +242,14 @@ See the [integrations README](integrations/README.md) for setup and how to add y
 
 ## Ideas for bot improvements
 You can find some ideas of what you can do to improve this template by taking a look at what other bots have done [here](https://www.metaculus.com/notebooks/43497/what-are-other-bots-doing/). You can also look at research done by Metaculus and the field in the [research section](https://www.metaculus.com/notebooks/38928/ai-benchmark-resources/#research-reports-and-overview-of-the-field) of the bot resources page. Asking an LLM to read through everything and give ideas may be a decent place to start. Please try to do something new, or something that is a spinoff (or better implementation) of what others have done. We don't want to test the same idea multiple times.
+
+## Configuration via repository variables
+
+All optional (Settings → Secrets and variables → Actions → Variables):
+
+- `BOT_MODEL_DEFAULT`, `BOT_MODEL_RESEARCHER`, `BOT_MODEL_SUMMARIZER`, `BOT_MODEL_PARSER` — override the pinned models.
+- `BOT_MODEL_FORECASTERS` — comma-separated models (≤5) for a rotating forecaster ensemble.
+- `BOT_TOURNAMENT_IDS` — comma-separated tournament ids or slugs for `--mode tournament`
+  (default: the seasonal FutureEval tournament + MiniBench from `forecasting-tools`). Lets the bot follow a new
+  season the day it opens, before a library release updates the constants.
+- `BOT_TEST_MAX_QUESTIONS` — cap for test-mode runs (default 6).

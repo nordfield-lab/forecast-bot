@@ -341,3 +341,39 @@ def select_test_questions(questions: Sequence[Any], max_questions: int | None) -
             if bucket and len(selected) < max_questions:
                 selected.append(bucket.pop(0))
     return selected
+
+
+# Tournament targets for `--mode tournament`. By default they come from the
+# forecasting-tools constants (seasonal FutureEval + MiniBench). Those constants
+# only rotate with a library release, so a new season can open before the
+# release ships. BOT_TOURNAMENT_IDS (repo variable) overrides them without a
+# code change, e.g. "spring-futureeval-2027,minibench" or "33300,minibench".
+def tournament_targets(defaults: Sequence[int | str]) -> list[int | str]:
+    """Targets from env BOT_TOURNAMENT_IDS (comma-separated ids or slugs), else defaults.
+
+    Numeric entries become ints (the API accepts both); duplicates and blanks are
+    dropped, order is kept.
+    """
+    raw = os.getenv("BOT_TOURNAMENT_IDS", "").strip()
+    items: list[int | str] = list(defaults)
+    if raw:
+        items = []
+        for part in raw.split(","):
+            part = part.strip()
+            if part:
+                items.append(int(part) if part.isdigit() else part)
+        if not items:  # e.g. ",," -> fall back instead of forecasting nothing
+            items = list(defaults)
+    seen: set[str] = set()
+    targets: list[int | str] = []
+    for item in items:
+        key = str(item).lower()
+        if key not in seen:
+            seen.add(key)
+            targets.append(item)
+    return targets
+
+
+def tournament_url(target: int | str) -> str:
+    """Public URL of a tournament id/slug (ids also resolve on metaculus.com)."""
+    return f"https://www.metaculus.com/tournament/{target}/"

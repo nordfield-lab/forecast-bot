@@ -20,6 +20,8 @@ from bot_helpers import (
     print_run_summary_banner,
     print_startup_banner,
     silence_noisy_dependencies,
+    tournament_targets,
+    tournament_url,
 )
 
 silence_noisy_dependencies()
@@ -779,17 +781,18 @@ if __name__ == "__main__":
     # summary printers below.
     client = MetaculusClient()
     if run_mode == "tournament":
-        seasonal_tournament_reports = asyncio.run(
-            template_bot.forecast_on_tournament(
-                client.CURRENT_AI_COMPETITION_ID, return_exceptions=True
-            )
+        # Seasonal FutureEval + MiniBench by default; repo variable
+        # BOT_TOURNAMENT_IDS overrides (new season before a library release).
+        targets = tournament_targets(
+            [client.CURRENT_AI_COMPETITION_ID, client.CURRENT_MINIBENCH_ID]
         )
-        minibench_reports = asyncio.run(
-            template_bot.forecast_on_tournament(
-                client.CURRENT_MINIBENCH_ID, return_exceptions=True
+        logger.info(f"Tournament targets: {targets}")
+        TOURNAMENT_URLS["tournament"] = tournament_url(targets[0])
+        forecast_reports = []
+        for target in targets:
+            forecast_reports += asyncio.run(
+                template_bot.forecast_on_tournament(target, return_exceptions=True)
             )
-        )
-        forecast_reports = seasonal_tournament_reports + minibench_reports
     elif run_mode == "metaculus_cup":
         # The Metaculus Cup may be uninitialized near the start of a season
         # (Jan/May/Sep). MetaculusClient.ACX_2025_TOURNAMENT = 32564 and
