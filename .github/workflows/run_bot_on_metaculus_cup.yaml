@@ -2,8 +2,8 @@ name: Forecast on Metaculus Cup
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 0 */2 * *" # runs at midnight every 2 days
+  # No schedule on purpose: bots are not prize-eligible in the Metaculus Cup.
+  # Run manually (workflow_dispatch) only if a strength benchmark is wanted.
 
 # Add concurrency group to prevent parallel runs
 concurrency:

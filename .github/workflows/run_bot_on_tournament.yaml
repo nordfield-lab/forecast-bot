@@ -28,7 +28,22 @@ jobs:
           version: "0.13.1"
       - name: Install dependencies
         run: uv sync --locked
+      - name: Check LLM key
+        id: keys
+        # Skip (green, with a notice) instead of failing every 20 minutes when no LLM key is configured.
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$OPENROUTER_API_KEY$OPENAI_API_KEY$ANTHROPIC_API_KEY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No LLM key secret set (OPENROUTER_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY) - skipping the forecast run."
+          fi
       - name: Run bot
+        if: steps.keys.outputs.ok == 'true'
         run: |
           uv run python main.py
         # this reads the environment variables from the github repository.
